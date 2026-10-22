@@ -184,6 +184,11 @@ JSC 的原始句柄与类型化 SDK 的 `js::Value::raw()` 是不同类型，不
 手工创建 Bridge 时须在 View 的 JS 上下文锁内调用 `Bridge::create(lock->ctx(), view)`，
 并在导航和销毁时主动 `invalidate()`；ManagedView 自动处理这一步。
 
+JSC 可能在 GC 工作线程终结宿主回调或代理；Bridge 会将其清理推迟到创建线程。
+使用动态 Bridge 的宿主应在该线程的更新循环中调用 `Bridge::collectFinalizers()`，
+并在 Renderer 销毁后再调用一次，确保捕获对象和代理数据在正确线程释放。
+该方法只清理当前线程的待回收项。
+
 | 能力 | 接口 |
 | --- | --- |
 | 属性与索引 | `get`、`set`、`has`、`at`、`setAt` |

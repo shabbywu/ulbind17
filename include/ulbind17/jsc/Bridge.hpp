@@ -12,6 +12,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -159,7 +160,19 @@ class Bridge : public std::enable_shared_from_this<Bridge> {
         Enumerator keys;
         void clear() { call = {}; get = {}; set = {}; has = {}; keys = {}; }
     };
-    struct CallbackData { std::weak_ptr<Bridge> bridge; std::shared_ptr<Handlers> handlers; };
+    struct CallbackData {
+        std::weak_ptr<Bridge> bridge;
+        std::shared_ptr<Handlers> handlers;
+        std::thread::id thread = std::this_thread::get_id();
+    };
+    struct Finalizer { std::thread::id thread; std::function<void()> destroy; };
+    inline static std::mutex finalizer_mutex_;
+    inline static std::vector<Finalizer> finalizers_;
+    template<typename T> static void retire(T *data) {
+        if (data->thread == std::this_thread::get_id()) { delete data; return; }
+        std::lock_guard<std::mutex> lock(finalizer_mutex_);
+        finalizers_.push_back({data->thread, [data] { delete data; }});
+    }
     template <typename T> struct ProxyData : CallbackData { T payload; };
     struct Observer {
         Settlement settled;
@@ -216,7 +229,7 @@ class Bridge : public std::enable_shared_from_this<Bridge> {
                 catch (...) { set_exception(context, exception, "Native callback threw an unknown exception"); }
                 return JSValueMakeUndefined(context);
             };
-            definition.finalize = [](JSObjectRef object) { delete static_cast<CallbackData *>(JSObjectGetPrivate(object)); };
+            definition.finalize = [](JSObjectRef object) { retire(static_cast<CallbackData *>(JSObjectGetPrivate(object))); };
             return JSClassCreate(&definition);
         }();
         return type;
@@ -286,7 +299,7 @@ class Bridge : public std::enable_shared_from_this<Bridge> {
                 } catch (const std::exception &error) { report_hook_error(error.what()); }
                 catch (...) { report_hook_error("Native enumeration hook threw"); }
             };
-            definition.finalize = [](JSObjectRef object) { delete static_cast<ProxyData<T> *>(JSObjectGetPrivate(object)); };
+            definition.finalize = [](JSObjectRef object) { retire(static_cast<ProxyData<T> *>(JSObjectGetPrivate(object))); };
             return JSClassCreate(&definition);
         }();
         return type;
@@ -311,13 +324,32 @@ class Bridge : public std::enable_shared_from_this<Bridge> {
             throw Error(ErrorCode::CrossContext, "JavaScript handle belongs to another bridge");
         return handle.value();
     }
+    std::size_t next_handler_cleanup_ = 1024;
     std::shared_ptr<Handlers> track() {
-        std::erase_if(handlers_, [](const auto &weak) { return weak.expired(); });
+        // Proxy graphs can create many live handlers. Pruning on every insertion
+        // makes first exposure quadratic; geometric maintenance is amortized.
+        if (handlers_.size() >= next_handler_cleanup_) {
+            std::erase_if(handlers_, [](const auto &weak) { return weak.expired(); });
+            next_handler_cleanup_ = std::max<std::size_t>(1024, handlers_.size() * 2);
+        }
         auto handlers = std::make_shared<Handlers>();
         handlers_.push_back(handlers);
         return handlers;
     }
   public:
+    // Hosts drain on their renderer thread, including after Renderer teardown.
+    static void collectFinalizers() {
+        std::vector<Finalizer> pending;
+        {
+            std::lock_guard<std::mutex> lock(finalizer_mutex_);
+            auto thread = std::this_thread::get_id();
+            std::erase_if(finalizers_, [&](auto &item) {
+                if (item.thread != thread) return false;
+                pending.push_back(std::move(item)); return true;
+            });
+        }
+        for (auto &item : pending) item.destroy();
+    }
     static std::shared_ptr<Bridge> create(JSContextRef context, ultralight::View *view) {
         if (!context || !view) throw std::invalid_argument("A bridge requires a live View and context");
         auto bridge = std::shared_ptr<Bridge>(new Bridge(context, view));
