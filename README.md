@@ -17,6 +17,8 @@ cmake --build build/local --parallel 2
 ctest --test-dir build/local --output-on-failure
 ```
 
+构建后，可用 `ctest --test-dir build/local -N` 查看已注册的测试而不运行它们。
+
 也可以通过 `CMAKE_PREFIX_PATH` 或 `Ultralight_DIR` 指定 SDK 的 CMake 包。
 没有找到本地 SDK 时，配置阶段会通过
 [官方下载 API](https://ultralig.ht/docs/2.0/getting-the-sdk) 下载 Free SDK，校验 SHA-256，
