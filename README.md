@@ -6,10 +6,13 @@
 
 ## 构建
 
+### 快速开始
+
 支持 Windows x64、Linux x64 和 macOS arm64。需要支持 C++20 的编译器
 （VS 2022+、GCC 11+ 或兼容的 Clang）和 CMake 3.22+。
 
-使用已解压的 SDK 离线构建：
+在仓库根目录运行以下命令，依次配置、构建并运行测试。已有 SDK 时，将
+`ULTRALIGHT_SDK_ROOT` 指向解压后的 SDK 根目录；否则省略第一条命令中的 `-DULTRALIGHT_SDK_ROOT=...` 参数。
 
 ```sh
 cmake -S . -B build/local -DULTRALIGHT_SDK_ROOT=/path/to/ultralight-sdk
@@ -17,10 +20,13 @@ cmake --build build/local --parallel 2
 ctest --test-dir build/local --output-on-failure
 ```
 
-也可以通过 `CMAKE_PREFIX_PATH` 或 `Ultralight_DIR` 指定 SDK 的 CMake 包。
-没有找到本地 SDK 时，配置阶段会通过
+未指定 SDK 根目录时，CMake 会查找本地 SDK 包，也可通过 `CMAKE_PREFIX_PATH` 或 `Ultralight_DIR`
+指定包的位置。没有找到本地 SDK 时，配置阶段会通过
 [官方下载 API](https://ultralig.ht/docs/2.0/getting-the-sdk) 下载 Free SDK，校验 SHA-256，
 并将压缩包和解压结果缓存在构建目录中。
+
+### SDK 版本与构建选项
+
 `ULTRALIGHT_SDK_VERSION` 默认为 `latest`；设置为 `2.0.0-beta.2` 可固定版本。
 自动下载模式下，每次配置都会重新查询版本信息；选择 `latest` 时会获取当前最新版，
 匹配的缓存压缩包会被复用。离线配置需要显式指定本地 SDK 路径。
