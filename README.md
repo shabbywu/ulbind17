@@ -129,7 +129,14 @@ runtime.Close();
 ```
 
 完整、带超时的宿主适配示例见 [samples/host_adapter.cpp](samples/host_adapter.cpp)，
-构建后运行 `HostAdapter`，或执行 `ctest -R HostAdapter`。
+构建后可直接运行 `HostAdapter`。如果按上文将项目构建到 `build/local`，并启用了
+`BUILD_TESTING`，可从仓库根目录仅运行这项测试：
+
+```sh
+ctest --test-dir build/local -R '^HostAdapter$' --output-on-failure
+```
+
+使用 Visual Studio 等多配置生成器时，添加与构建配置一致的 `-C` 参数（例如 `-C Debug`）。
 
 宿主已有 Renderer 时，在它的创建线程调用 `Runtime::FromExisting(renderer)`。
 它持有引用，不重设平台服务。文件系统、字体、日志、SurfaceFactory 和 GPUDriver
